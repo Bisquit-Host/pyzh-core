@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: TurboVadim <yolkin.vadim@gmail.com>
+Date: Sat, 12 Dec 2026 23:12:20 +0300
+Subject: [PATCH] Reuse detached Starlight arrays in light packets
+
+Starlight takes a synchronized copy of the visible nibble array for each populated section. Transfer that snapshot to the packet and clear the scratch slot. Keep cloning data from other light readers.
+
+diff --git a/net/minecraft/network/protocol/game/ClientboundLightUpdatePacketData.java b/net/minecraft/network/protocol/game/ClientboundLightUpdatePacketData.java
+index 4b09b2c0822cb9293560aeaf5ed1de7d2eb283e6..1aa6dd78f80832708713679e8fad4eab82b0aa1d 100644
+--- a/net/minecraft/network/protocol/game/ClientboundLightUpdatePacketData.java
++++ b/net/minecraft/network/protocol/game/ClientboundLightUpdatePacketData.java
+@@ -90,14 +90,22 @@ public record ClientboundLightUpdatePacketData(
+             }
+         }
+
++        // Pyzh start - Starlight already clones each populated section under its nibble lock.
++        // Keep the defensive copy for custom layer listeners that may return live data.
++        final var starlight = lightEngine.starlight$getLightEngine();
++        final boolean detachedSky = starlight != null && skyLayerListener == starlight.getSkyReader();
++        final boolean detachedBlock = starlight != null && blockLayerListener == starlight.getBlockReader();
+         byte[][] skyUpdates = skyCount == 0 ? EMPTY_ARRAY : new byte[skyCount][];
+         for (int i = 0; i < skyCount; i++) {
+-            skyUpdates[i] = skyBuffer[i].clone();
++            skyUpdates[i] = detachedSky ? skyBuffer[i] : skyBuffer[i].clone();
++            skyBuffer[i] = null;
+         }
+         byte[][] blockUpdates = blockCount == 0 ? EMPTY_ARRAY : new byte[blockCount][];
+         for (int i = 0; i < blockCount; i++) {
+-            blockUpdates[i] = blockBuffer[i].clone();
++            blockUpdates[i] = detachedBlock ? blockBuffer[i] : blockBuffer[i].clone();
++            blockBuffer[i] = null;
+         }
++        // Pyzh end - Reuse detached light data
+         this(
+             skyYMask, blockYMask, emptySkyYMask, emptyBlockYMask,
+             skyCount == 0 ? List.of() : java.util.Arrays.asList(skyUpdates),

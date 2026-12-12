@@ -1,6 +1,6 @@
 # Server performance harness
 
-Runs a real server jar through seven fixed workloads with fake players, measures the cost of a tick without the 50 ms sleep, and records a behavior digest so an optimization that changes gameplay shows up. Works on any Paper-derived jar for the same Minecraft version: checked on Pyzh, Leaf 26.2-131 and Paper 26.2-135.
+Runs a real server jar through seven fixed workloads with fake players, measures the cost of a tick without the 50 ms sleep, and records a behavior digest so an optimization that changes gameplay shows up. The bots use Minecraft 26.3 packets. The default configuration binds the offline server to loopback.
 
 Requires JDK 25 and bash. Nothing is installed outside the ignored `build/` directory.
 
@@ -8,7 +8,7 @@ Requires JDK 25 and bash. Nothing is installed outside the ignored `build/` dire
 
 ```bash
 # one pass over all scenarios, about 6.5 minutes; results in OUT/<scenario>/run-N/ plus OUT/summary.txt
-scripts/perf/harness/run.sh pyzh-server/build/libs/pyzh-paperclip-26.2.local-SNAPSHOT.jar OUT
+scripts/perf/harness/run.sh pyzh-server/build/libs/pyzh-paperclip-26.3.local-SNAPSHOT.jar OUT
 
 # before/after: runs A and B alternately per scenario (A B, B A, A B, ...), then compares
 scripts/perf/harness/ab.sh before.jar after.jar OUT --runs 6
@@ -28,7 +28,7 @@ Options for `run.sh` and `ab.sh`:
 | `--jfr` | one extra profiled run per scenario: `run-jfr/profile.jfr` and a generated `run-jfr/profile.md`. Never part of the statistics |
 | `--config DIR` | server config directory instead of `config/default` |
 
-`HARNESS_JVM_FLAGS` replaces the pinned JVM flags (`-Xms4G -Xmx4G -XX:+UseG1GC -XX:+AlwaysPreTouch -XX:+DisableExplicitGC`). `HARNESS_PORT` changes the port the server binds (default 25599). `HARNESS_LAUNCH_PREFIX` is put in front of the `java` command, for pinning cores on Linux (`HARNESS_LAUNCH_PREFIX="taskset -c 2-9"`). `fetch-upstream.sh` downloads pinned Paper and Leaf jars into `build/perf-harness/upstream/` for cross-fork runs.
+`HARNESS_JVM_FLAGS` replaces the pinned JVM flags (`-Xms4G -Xmx4G -XX:+UseG1GC -XX:+AlwaysPreTouch -XX:+DisableExplicitGC`). `HARNESS_PORT` changes the port the server binds (default 25599). `HARNESS_LAUNCH_PREFIX` is put in front of the `java` command, for pinning cores on Linux (`HARNESS_LAUNCH_PREFIX="taskset -c 2-9"`). For cross-fork comparisons supply 26.3 jars directly. The historical pins in `fetch-upstream.sh` are for 26.2.
 
 Only one harness run can be active per checkout (`build/perf-harness/lock`). Do not run anything else heavy on the machine while measuring.
 

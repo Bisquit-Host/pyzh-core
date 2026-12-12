@@ -4,7 +4,7 @@ repo_root="$(cd "$harness_dir/../../.." && pwd)"
 work_root="$repo_root/build/perf-harness"
 
 seed=20260216
-layout_version=1
+layout_version=2
 all_scenarios="idle-survival mob-farm villagers items-hoppers redstone chunkgen players-moving"
 jvm_flags="${HARNESS_JVM_FLAGS:--Xms4G -Xmx4G -XX:+UseG1GC -XX:+AlwaysPreTouch -XX:+DisableExplicitGC}"
 port="${HARNESS_PORT:-25599}"
@@ -56,7 +56,7 @@ start_server() {
     local dir="$1" jar="$2"
     shift 2
     # shellcheck disable=SC2086
-    (cd "$dir" && ${HARNESS_LAUNCH_PREFIX:-} java $jvm_flags -Dcom.mojang.eula.agree=true "$@" -jar "$jar" --nogui </dev/null >"$dir/console.log" 2>&1)
+    (cd "$dir" && ${HARNESS_LAUNCH_PREFIX:-} java $jvm_flags -Dcom.mojang.eula.agree=true "$@" -jar "$jar" --nogui --noconsole </dev/null >"$dir/console.log" 2>&1)
 }
 
 # The template world holds only pre-generated terrain. It is built once per seed and layout and copied per run.

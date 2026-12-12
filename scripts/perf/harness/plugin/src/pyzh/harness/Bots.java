@@ -114,7 +114,7 @@ final class Bots {
         }
 
         /**
-         * Server-side relocation, answered like a client would (ack + position echo). It is issued after this
+         * Server-side relocation, answered with the position in the teleport acknowledgement. It is issued after this
          * tick's packets so the ack is handled a tick later, as it would be over a network.
          */
         void teleport(double tx, double ty, double tz) {
@@ -132,7 +132,8 @@ final class Bots {
                         + " to " + x + "," + y + "," + z + " (feet " + bukkit().getWorld().getBlockAt(Mth.floor(x), Mth.floor(y), Mth.floor(z)).getType() + ")");
                 }
             }
-            listener.handleAcceptTeleportPacket(new ServerboundAcceptTeleportationPacket(id));
+            listener.handleAcceptTeleportPacket(new ServerboundAcceptTeleportationPacket(
+                id, p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot()));
             x = p.getX();
             y = p.getY();
             z = p.getZ();
@@ -140,7 +141,6 @@ final class Bots {
                 loaded = true;
                 listener.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
             }
-            listener.handleMovePlayer(new ServerboundMovePlayerPacket.PosRot(x, y, z, yaw, 0f, false, false));
         }
 
         private void onDeath() {
@@ -277,6 +277,8 @@ final class Bots {
         server.getConnection().getConnections().add(connection);
         server.getPlayerList().placeNewPlayer(connection, player, CommonListenerCookie.createInitial(profile, false));
         bot.listener = player.connection;
+        // The first teleport acknowledgement can arrive before the connection's first tick.
+        bot.listener.resetPosition();
         equip(bot);
         all.add(bot);
         return bot;

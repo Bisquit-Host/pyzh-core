@@ -95,6 +95,31 @@ class ServerWaypointManagerDifferentialTest {
     }
 
     @Test
+    void discoversReplacementInLiveTransmitterSetEvenWithAnExtraConnection() throws Exception {
+        final World world = new World(43);
+        final Actor viewer = world.actors.getFirst();
+        final Actor original = world.actors.get(1);
+        final Actor replacement = world.actors.get(2);
+        for (Actor actor : List.of(viewer, original, replacement)) {
+            actor.level = 0;
+            setField(Entity.class, actor.entity, "firstTick", false);
+            world.place(actor, new Vec3(1, 64, 1));
+        }
+        viewer.sentChunks.add(original.entity.chunkPosition().longKey());
+        world.join(viewer);
+        world.join(original);
+        world.both(0, manager -> manager.updatePlayer(viewer.player));
+        final int before = viewer.sent.get(EXPECTED).size();
+        world.both(0, manager -> {
+            manager.transmitters().remove(original.entity);
+            manager.transmitters().add(replacement.entity);
+            manager.updatePlayer(viewer.player);
+        });
+        assertEquals(before + 1, viewer.sent.get(EXPECTED).size());
+        assertEquals(viewer.sent.get(EXPECTED), viewer.sent.get(ACTUAL));
+    }
+
+    @Test
     void preservesUpdateSnapshotsAcrossReentrantSends() throws Exception {
         for (int mode = 0; mode < 4; mode++) {
             final boolean replace = mode != 0;

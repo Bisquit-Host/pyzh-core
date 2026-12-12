@@ -1,0 +1,91 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: TurboVadim <yolkin.vadim@gmail.com>
+Date: Sat, 12 Dec 2026 23:12:20 +0300
+Subject: [PATCH] Skip redundant waypoint connection discovery
+
+After a full discovery pass with no missing pairs, keep updating every connection in order. Repeat discovery when the population grows or a connection snapshot changes. Reentrant sends can detach a row or column, so check that it still belongs to the manager before skipping a scan.
+
+diff --git a/net/minecraft/server/waypoints/ServerWaypointManager.java b/net/minecraft/server/waypoints/ServerWaypointManager.java
+index 2a7bae0b2c620b00f38d4c48f9a42f3fe26a07fa..cc59b29e3ed45aa35a236a90ec04bf3f0c9a9f3c 100644
+--- a/net/minecraft/server/waypoints/ServerWaypointManager.java
++++ b/net/minecraft/server/waypoints/ServerWaypointManager.java
+@@ -17,13 +17,28 @@ import net.minecraft.world.waypoints.WaypointTransmitter;
+ import org.jspecify.annotations.Nullable;
+
+ public class ServerWaypointManager implements WaypointManager<WaypointTransmitter> {
+-    private final Set<WaypointTransmitter> waypoints = new HashSet<>();
+-    private final Set<ServerPlayer> players = new HashSet<>();
++    // Pyzh start - Only additions can make a fully connected population incomplete.
++    // Count them in the set itself because transmitters() returns a live, mutable set.
++    private static final class Participants<T> extends HashSet<T> {
++        private long additions;
++
++        @Override
++        public boolean add(final T member) {
++            if (!super.add(member)) return false;
++            ++this.additions;
++            return true;
++        }
++    }
++
++    private final Participants<WaypointTransmitter> waypoints = new Participants<>();
++    private final Participants<ServerPlayer> players = new Participants<>();
++    // Pyzh end - Track waypoint population additions
+     private final Table<ServerPlayer, WaypointTransmitter, WaypointTransmitter.Connection> connections = HashBasedTable.create();
+     // Pyzh start - Cache waypoint connection snapshots
+     private static final class Connections<K> {
+         final Map<K, WaypointTransmitter.Connection> view;
+         private @Nullable ImmutableSet<Entry<K, WaypointTransmitter.Connection>> snapshot;
++        private long completeAt = -1;
+
+         Connections(final Map<K, WaypointTransmitter.Connection> view) {
+             this.view = view;
+@@ -32,7 +47,10 @@ public class ServerWaypointManager implements WaypointManager<WaypointTransmitte
+         // Guava entries keep their live values. Reuse their membership and order until a pair is
+         // added or removed; replacing a connection updates the value seen by existing snapshots.
+         ImmutableSet<Entry<K, WaypointTransmitter.Connection>> entries() {
+-            if (this.snapshot == null) this.snapshot = ImmutableSet.copyOf(this.view.entrySet());
++            if (this.snapshot == null) {
++                this.snapshot = ImmutableSet.copyOf(this.view.entrySet());
++                this.completeAt = -1;
++            }
+             return this.snapshot;
+         }
+     }
+@@ -75,9 +93,16 @@ public class ServerWaypointManager implements WaypointManager<WaypointTransmitte
+             for (Entry<ServerPlayer, WaypointTransmitter.Connection> entry : column.entries()) {
+                 this.updateConnection(entry.getKey(), waypoint, entry.getValue());
+             }
++            // Pyzh - A packet callback may have invalidated or detached this column.
++            if (column.snapshot != null && column.completeAt == this.players.additions && this.columns.get(waypoint) == column) return;
++            boolean complete = true;
+             for (ServerPlayer player : this.players) {
+-                if (!this.playerConnections(player).view.containsKey(waypoint)) this.createConnection(player, waypoint);
++                if (player != waypoint && !this.playerConnections(player).view.containsKey(waypoint)) {
++                    complete = false;
++                    this.createConnection(player, waypoint);
++                }
+             }
++            if (complete) column.completeAt = this.players.additions;
+         }
+     }
+
+@@ -118,8 +143,16 @@ public class ServerWaypointManager implements WaypointManager<WaypointTransmitte
+         for (Entry<WaypointTransmitter, WaypointTransmitter.Connection> entry : row.entries()) {
+             this.updateConnection(player, entry.getKey(), entry.getValue());
+         }
+-        for (WaypointTransmitter waypoint : this.waypoints) {
+-            if (!row.view.containsKey(waypoint)) this.createConnection(player, waypoint);
++        // Pyzh - Skip discovery only after a full pass with no missing pairs or callbacks.
++        if (row.snapshot == null || row.completeAt != this.waypoints.additions || this.rows.get(player) != row) {
++            boolean complete = true;
++            for (WaypointTransmitter waypoint : this.waypoints) {
++                if (player != waypoint && !row.view.containsKey(waypoint)) {
++                    complete = false;
++                    this.createConnection(player, waypoint);
++                }
++            }
++            if (complete) row.completeAt = this.waypoints.additions;
+         }
+         if (!this.connections.containsRow(player)) this.rows.remove(player);
+     }

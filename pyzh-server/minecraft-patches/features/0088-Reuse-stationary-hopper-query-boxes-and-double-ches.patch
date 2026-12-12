@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: TurboVadim <yolkin.vadim@gmail.com>
+Date: Sat, 12 Dec 2026 23:25:12 +0300
+Subject: [PATCH] Reuse stationary hopper query boxes and double chest slots
+
+Reuse the two existing hopper box fields for stationary block hoppers. Always query live inventories and entities, retaining fractional coordinates for moving hoppers. Include size 54 in the slot cache.
+
+diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+index d4cf6416c966903a8f69addb6c797fb97595ba16..de082b914e826290a7513046b7f262678e602d14 100644
+--- a/net/minecraft/world/level/block/entity/HopperBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
+@@ -31,7 +31,12 @@ import org.jspecify.annotations.Nullable;
+ public class HopperBlockEntity extends RandomizableContainerBlockEntity implements Hopper, net.caffeinemc.mods.lithium.common.block.entity.SleepingBlockEntity, net.caffeinemc.mods.lithium.common.tracking.entity.SectionedEntityMovementListener, net.caffeinemc.mods.lithium.api.inventory.LithiumInventory, net.caffeinemc.mods.lithium.common.block.entity.inventory_change_tracking.InventoryChangeListener, net.caffeinemc.mods.lithium.common.hopper.UpdateReceiver, net.caffeinemc.mods.lithium.common.block.entity.inventory_change_tracking.InventoryChangeTracker { // Leaves - Lithium Sleeping Block Entity
+     public static final int MOVE_ITEM_SPEED = 8;
+     public static final int HOPPER_CONTAINER_SIZE = 5;
+-    private static final int[][] CACHED_SLOTS = new int[54][];
++    private static final int[][] CACHED_SLOTS = new int[55][]; // Pyzh - include double chests
++    static {
++        CACHED_SLOTS[54] = createFlatSlots(54);
++    }
++
++    private final BlockPos sourcePos = this.worldPosition.above(); // Pyzh - stationary hopper
+     private static final int NO_COOLDOWN_TIME = -1;
+     private static final Component DEFAULT_NAME = Component.translatable("container.hopper");
+     private NonNullList<ItemStack> items = NonNullList.withSize(5, ItemStack.EMPTY);
+@@ -589,7 +594,8 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     }
+
+     public static boolean suckInItems(final Level level, final Hopper hopper) {
+-        BlockPos blockPos = BlockPos.containing(hopper.getLevelX(), hopper.getLevelY() + 1.0, hopper.getLevelZ());
++        BlockPos blockPos = hopper.getClass() == HopperBlockEntity.class ? ((HopperBlockEntity) hopper).sourcePos
++            : BlockPos.containing(hopper.getLevelX(), hopper.getLevelY() + 1.0, hopper.getLevelZ());
+         BlockState blockState = level.getBlockState(blockPos);
+         Container container = org.dreeam.leaf.config.modules.opt.SleepingBlockEntity.enabled ? getExtractInventory(level, hopper, blockPos, blockState) : getSourceContainer(level, hopper, blockPos, blockState); // Leaves - Lithium Sleeping Block Entity
+         if (container != null) {
+@@ -779,7 +785,20 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+
+     private static @Nullable Container getSourceContainer(final Level level, final Hopper hopper, final BlockPos pos, final BlockState state) {
+         // Paper start
+-        final Container inventory = HopperBlockEntity.getContainerAt(level, pos, state, hopper.getLevelX(), hopper.getLevelY() + 1.0, hopper.getLevelZ());
++        // Pyzh - Reuse the fixed box, keeping inventory and entity lookups live.
++        final Container inventory;
++        if (hopper.getClass() == HopperBlockEntity.class) {
++            final HopperBlockEntity block = (HopperBlockEntity) hopper;
++            final Container above = getBlockContainer(level, pos, state);
++            if (above != null) {
++                inventory = above;
++            } else {
++                if (block.extractInventoryEntityBox == null) block.extractInventoryEntityBox = new AABB(pos);
++                inventory = getEntityContainer(level, block.extractInventoryEntityBox);
++            }
++        } else {
++            inventory = getContainerAt(level, pos, state, hopper.getLevelX(), hopper.getLevelY() + 1.0, hopper.getLevelZ());
++        }
+         if (org.bukkit.event.inventory.HopperInventorySearchEvent.getHandlerList().getRegisteredListeners().length == 0) return inventory;
+
+         final BlockPos hopperPos = BlockPos.containing(hopper.getLevelX(), hopper.getLevelY(), hopper.getLevelZ());
+@@ -795,7 +814,14 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     }
+
+     public static List<ItemEntity> getItemsAtAndAbove(final Level level, final Hopper hopper) {
+-        AABB aabb = hopper.getSuckAabb().move(hopper.getLevelX() - 0.5, hopper.getLevelY() - 0.5, hopper.getLevelZ() - 0.5);
++        final AABB aabb;
++        if (hopper.getClass() == HopperBlockEntity.class) {
++            final HopperBlockEntity block = (HopperBlockEntity) hopper;
++            if (block.collectItemEntityBox == null) block.collectItemEntityBox = block.getSuckAabb().move(block.worldPosition);
++            aabb = block.collectItemEntityBox;
++        } else {
++            aabb = hopper.getSuckAabb().move(hopper.getLevelX() - 0.5, hopper.getLevelY() - 0.5, hopper.getLevelZ() - 0.5);
++        }
+         return level.getEntitiesOfClass(ItemEntity.class, aabb, EntitySelector.ENTITY_STILL_ALIVE);
+     }
+
+@@ -816,7 +842,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+         // Paper end - Perf: Optimize Hoppers
+         Container result = getBlockContainer(level, pos, state);
+         if (result == null && (!optimizeEntities || !level.paperConfig().hopper.ignoreOccludingBlocks || !state.getBukkitMaterial().isOccluding())) { // Paper - Perf: Optimize Hoppers
+-            result = getEntityContainer(level, x, y, z);
++            result = getEntityContainer(level, new AABB(x - 0.5, y - 0.5, z - 0.5, x + 0.5, y + 0.5, z + 0.5));
+         }
+
+         return result;
+@@ -838,9 +864,9 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+         }
+     }
+
+-    private static @Nullable Container getEntityContainer(final Level level, final double x, final double y, final double z) {
++    private static @Nullable Container getEntityContainer(final Level level, final AABB box) {
+         List<Entity> entities = level.getEntitiesOfClass( // Paper - Perf: Optimize hoppers
+-            (Class) Container.class, new AABB(x - 0.5, y - 0.5, z - 0.5, x + 0.5, y + 0.5, z + 0.5), EntitySelector.CONTAINER_ENTITY_SELECTOR // Paper - Perf: Optimize hoppers
++            (Class) Container.class, box, EntitySelector.CONTAINER_ENTITY_SELECTOR // Paper - Perf: Optimize hoppers
+         );
+         return !entities.isEmpty() ? (Container)entities.get(level.getRandom().nextInt(entities.size())) : null;
+     }
