@@ -2,7 +2,6 @@ package net.minecraft.world.entity;
 
 import java.util.HashMap;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.damagesource.CombatTracker;
@@ -89,28 +88,6 @@ class LivingEntityPaperParityTest {
         tag.putBoolean("Purpur.ShouldBurnInDay", false);
         entity.readAdditionalSaveData(TagValueInput.create(ProblemReporter.DISCARDING, RegistryHelper.registryAccess(), tag));
         assertFalse(entity.shouldBurnInDay);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void loadedHealthOnlyBypassesTheCapWhenEnabled(boolean enabled) throws Exception {
-        boolean previous = MCBugFix.mc17876;
-        try {
-            MCBugFix.mc17876 = enabled;
-            LivingEntity entity = loadableEntity();
-            SynchedEntityData data = Mockito.mock(SynchedEntityData.class);
-            setField(Entity.class, entity, "entityData", data);
-            Mockito.doCallRealMethod().when(entity).setHealth(anyFloat(), anyBoolean());
-            Mockito.doCallRealMethod().when(entity).setHealth(anyFloat());
-            CompoundTag tag = new CompoundTag();
-            tag.putFloat("Health", 40.0F);
-
-            entity.readAdditionalSaveData(TagValueInput.create(ProblemReporter.DISCARDING, RegistryHelper.registryAccess(), tag));
-            Mockito.verify(entity, Mockito.times(enabled ? 0 : 1)).setHealth(40.0F);
-            Mockito.verify(data).set(LivingEntity.DATA_HEALTH_ID, enabled ? 40.0F : 20.0F);
-        } finally {
-            MCBugFix.mc17876 = previous;
-        }
     }
 
     @Test

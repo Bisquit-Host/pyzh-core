@@ -3,26 +3,8 @@ From: TurboVadim <yolkin.vadim@gmail.com>
 Date: Mon, 16 Nov 2026 23:40:49 +0300
 Subject: [PATCH] Preserve Paper behavior unless vanilla bug fixes are enabled
 
-Gate five Leaf fixes independently. Use runtime copper sounds so configuration reloads apply, and only copy crafted results when their statistics fix is enabled.
+Gate four Leaf fixes independently. Use runtime copper sounds so configuration reloads apply, and only copy crafted results when their statistics fix is enabled.
 
-diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index 881ded967d1c470ec21a8db79888df533bfe382f..ed84da80fb85d6b9634ab4d35bb1e398f42df9d7 100644
---- a/net/minecraft/world/entity/LivingEntity.java
-+++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -951,7 +951,12 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
-             this.getAttribute(Attributes.MAX_HEALTH).setBaseValue(maxHealth);
-         });
-         // CraftBukkit end
--        this.setHealth(input.getFloatOr("Health", this.getMaxHealth()), true); // Leaf - Fix MC-17876
-+        float health = input.getFloatOr("Health", this.getMaxHealth());
-+        if (org.dreeam.leaf.config.modules.fixes.MCBugFix.mc17876) {
-+            this.setHealth(health, true); // Leaf - Fix MC-17876
-+        } else {
-+            this.setHealth(health);
-+        }
-         this.hurtTime = input.getShortOr("HurtTime", (short)0);
-         this.deathTime = input.getShortOr("DeathTime", (short)0);
-         this.setSharedFlag(Entity.FLAG_FALL_FLYING, input.getBooleanOr("FallFlying", false));
 diff --git a/net/minecraft/world/entity/animal/turtle/Turtle.java b/net/minecraft/world/entity/animal/turtle/Turtle.java
 index 64d268d84d91579efb61b288bc520385a90009a9..9d9481a60d21525aa85fdce663b6049ee56bc738 100644
 --- a/net/minecraft/world/entity/animal/turtle/Turtle.java

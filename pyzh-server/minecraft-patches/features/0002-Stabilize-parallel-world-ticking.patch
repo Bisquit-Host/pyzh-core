@@ -6,10 +6,10 @@ Subject: [PATCH] Stabilize parallel world ticking
 Join every submitted world tick before propagating failures and serialize buffered-read admission with world closure.
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index ff638fd0b45d010bcd9f9caa080b00aac0e0d03b..f243127ff254816f3496320d5ca5fbff5829da19 100644
+index ce08dde643c25c2f537bc7d93fa72faecab0cc75..d5d82a4b987820a6b6499c24b8b8f0f0dfb84bf9 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1918,51 +1918,98 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1936,56 +1936,103 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
  
          this.isIteratingOverLevels = true; // Paper - Throw exception on world create while being ticked
          // Leaf start - SparklyPaper - parallel world ticking
@@ -17,15 +17,19 @@ index ff638fd0b45d010bcd9f9caa080b00aac0e0d03b..f243127ff254816f3496320d5ca5fbff
          final boolean parallelWorldTicking = org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.enabled; // Leaf - Avoid allocating world tick queue without PWT
 -        final java.util.ArrayDeque<java.util.concurrent.Future<ServerLevel>> tasks = parallelWorldTicking ? new java.util.ArrayDeque<>() : null; // Leaf - Avoid allocating world tick queue without PWT
 +        final java.util.ArrayDeque<WorldTickTask> tasks = parallelWorldTicking ? new java.util.ArrayDeque<>() : null; // Leaf - Avoid allocating world tick queue without PWT
+         // Leaf start - SparklyPaper - parallel world ticking - Submit heaviest worlds first when worlds exceed PWT threads
+         final Iterable<ServerLevel> levelsToTick = parallelWorldTicking && this.levels.size() > org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.threads ? this.pwt$levelsHeaviestFirst() : this.getAllLevels();
+         // Leaf end - SparklyPaper - parallel world ticking - Submit heaviest worlds first when worlds exceed PWT threads
 +        Throwable tickFailure = null;
 +        boolean interrupted = false;
          try {
--        for (ServerLevel level : this.getAllLevels()) {
+-        for (ServerLevel level : levelsToTick) { // Leaf - SparklyPaper - parallel world ticking - Submit heaviest worlds first when worlds exceed PWT threads
 -            level.hasPhysicsEvent = org.bukkit.event.block.BlockPhysicsEvent.getHandlerList().getRegisteredListeners().length > 0; // Paper - BlockPhysicsEvent
 -            level.hasEntityMoveEvent = io.papermc.paper.event.entity.EntityMoveEvent.getHandlerList().getRegisteredListeners().length > 0; // Paper - Add EntityMoveEvent
 -            level.hasRidableMoveEvent = org.purpurmc.purpur.event.entity.RidableMoveEvent.getHandlerList().getRegisteredListeners().length > 0; // Purpur - Ridables
 -            level.updateLagCompensationTick(); // Paper - lag compensation
--            net.minecraft.world.level.block.entity.HopperBlockEntity.skipHopperEvents = level.paperConfig().hopper.disableMoveEvent || org.bukkit.event.inventory.InventoryMoveItemEvent.getHandlerList().getRegisteredListeners().length == 0; // Paper - Perf: Optimize Hoppers
+-            final boolean skipHopperEvents = level.paperConfig().hopper.disableMoveEvent || org.bukkit.event.inventory.InventoryMoveItemEvent.getHandlerList().getRegisteredListeners().length == 0; // Paper - Perf: Optimize Hoppers // Leaf - SparklyPaper - parallel world ticking - per world hopper flags
+-            net.minecraft.world.level.block.entity.HopperBlockEntity.skipHopperEvents = skipHopperEvents; // Leaf - SparklyPaper - parallel world ticking - per world hopper flags
 -            profiler.push(() -> level + " " + level.dimension().identifier());
 -            profiler.push("tick");
 -
@@ -37,6 +41,7 @@ index ff638fd0b45d010bcd9f9caa080b00aac0e0d03b..f243127ff254816f3496320d5ca5fbff
 -                        level.moonrise$getChunkTaskScheduler().chunkHolderManager.chunkHoldersNoSync.setThread(); // Leaf - thread unsafe chunk map
 -                        ca.spottedleaf.moonrise.common.util.TickThread.ServerLevelTickThread currentThread = (ca.spottedleaf.moonrise.common.util.TickThread.ServerLevelTickThread) Thread.currentThread();
 -                        currentThread.currentTickingServerLevel = level;
+-                        currentThread.skipHopperEvents = skipHopperEvents; // Leaf - SparklyPaper - parallel world ticking - per world hopper flags
 -                        try {
 -                            tickLevel(level, haveTime); // Leaf - SparklyPaper - parallel world ticking - move level ticking logic out for branch convergence
 -                        } finally {
@@ -47,12 +52,13 @@ index ff638fd0b45d010bcd9f9caa080b00aac0e0d03b..f243127ff254816f3496320d5ca5fbff
 -            } else {
 -                tickLevel(level, haveTime);
 -            }
-+            for (ServerLevel level : this.getAllLevels()) {
++            for (ServerLevel level : levelsToTick) {
 +                level.hasPhysicsEvent = org.bukkit.event.block.BlockPhysicsEvent.getHandlerList().getRegisteredListeners().length > 0; // Paper - BlockPhysicsEvent
 +                level.hasEntityMoveEvent = io.papermc.paper.event.entity.EntityMoveEvent.getHandlerList().getRegisteredListeners().length > 0; // Paper - Add EntityMoveEvent
 +                level.hasRidableMoveEvent = org.purpurmc.purpur.event.entity.RidableMoveEvent.getHandlerList().getRegisteredListeners().length > 0; // Purpur - Ridables
 +                level.updateLagCompensationTick(); // Paper - lag compensation
-+                net.minecraft.world.level.block.entity.HopperBlockEntity.skipHopperEvents = level.paperConfig().hopper.disableMoveEvent || org.bukkit.event.inventory.InventoryMoveItemEvent.getHandlerList().getRegisteredListeners().length == 0; // Paper - Perf: Optimize Hoppers
++                final boolean skipHopperEvents = level.paperConfig().hopper.disableMoveEvent || org.bukkit.event.inventory.InventoryMoveItemEvent.getHandlerList().getRegisteredListeners().length == 0; // Paper - Perf: Optimize Hoppers // Leaf - SparklyPaper - parallel world ticking - per world hopper flags
++                net.minecraft.world.level.block.entity.HopperBlockEntity.skipHopperEvents = skipHopperEvents; // Leaf - SparklyPaper - parallel world ticking - per world hopper flags
 +                profiler.push(() -> level + " " + level.dimension().identifier());
 +                profiler.push("tick");
 +
@@ -65,6 +71,7 @@ index ff638fd0b45d010bcd9f9caa080b00aac0e0d03b..f243127ff254816f3496320d5ca5fbff
 +                            level.moonrise$getChunkTaskScheduler().chunkHolderManager.chunkHoldersNoSync.setThread(); // Leaf - thread unsafe chunk map
 +                            ca.spottedleaf.moonrise.common.util.TickThread.ServerLevelTickThread currentThread = (ca.spottedleaf.moonrise.common.util.TickThread.ServerLevelTickThread) Thread.currentThread();
 +                            currentThread.currentTickingServerLevel = level;
++                            currentThread.skipHopperEvents = skipHopperEvents;
 +                            try {
 +                                tickLevel(level, haveTime); // Leaf - SparklyPaper - parallel world ticking - move level ticking logic out for branch convergence
 +                            } finally {
@@ -83,11 +90,9 @@ index ff638fd0b45d010bcd9f9caa080b00aac0e0d03b..f243127ff254816f3496320d5ca5fbff
  
 -            profiler.pop();
 -            profiler.pop();
--            level.explosionDensityCache.clear(); // Paper - Optimize explosions
 -        }
 +                profiler.pop();
 +                profiler.pop();
-+                level.explosionDensityCache.clear(); // Paper - Optimize explosions
 +            }
 +        } catch (java.lang.InterruptedException ex) {
 +            tickFailure = ex;
@@ -95,6 +100,7 @@ index ff638fd0b45d010bcd9f9caa080b00aac0e0d03b..f243127ff254816f3496320d5ca5fbff
 +        } catch (Throwable throwable) {
 +            tickFailure = throwable;
 +        } finally {
++            this.pwt$submitOrder.clear();
              while (tasks != null && !tasks.isEmpty()) { // Leaf - Avoid allocating world tick queue without PWT
 -                final ServerLevel serverLevel = tasks.poll().get(); // Leaf - thread unsafe chunk map
 -                serverLevel.getChunkSource().fullChunksNonSync.setThread(); // Leaf - thread unsafe chunk map
@@ -142,12 +148,13 @@ index ff638fd0b45d010bcd9f9caa080b00aac0e0d03b..f243127ff254816f3496320d5ca5fbff
 +            throw new RuntimeException(tickFailure);
          }
          // Leaf end - SparklyPaper - parallel world ticking
+-        this.pwt$submitOrder.clear(); // Leaf - SparklyPaper - parallel world ticking - Submit heaviest worlds first when worlds exceed PWT threads
 -        this.isIteratingOverLevels = false; // Paper - Throw exception on world create while being ticked
  
          if (org.dreeam.leaf.config.modules.async.MultithreadedTracker.enabled) { for (ServerLevel world : getAllLevels()) { world.leaf$asyncTracker.onTickEnd(); } } // Leaf - Multithreaded tracker
  
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 7c73f5373d741c5703fff7f5e6eb66d6916b6d8f..a6ce9ae3741cfd59c972c2556e9f442163253427 100644
+index b8ebf7dd316a737f5b96b9071676917a9170106c..213596a0c8b8fa1acd3419f8c3f8bed92f853433 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -226,6 +226,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -158,7 +165,7 @@ index 7c73f5373d741c5703fff7f5e6eb66d6916b6d8f..a6ce9ae3741cfd59c972c2556e9f4421
      private volatile boolean isShuttingDown = false; // Shutdown handling for async reads
      // Leaf end - SparklyPaper - parallel world ticking
  
-@@ -879,13 +880,31 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -880,13 +881,31 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          return this.isShuttingDown;
      }
  
@@ -195,7 +202,7 @@ index 7c73f5373d741c5703fff7f5e6eb66d6916b6d8f..a6ce9ae3741cfd59c972c2556e9f4421
          }
          if (clearedRequests > 0) {
              MinecraftServer.LOGGER.info("PWT: Cleared {} pending async read requests for world {} during shutdown.", clearedRequests, this.getWorld().getName());
-@@ -896,10 +915,12 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -897,10 +916,12 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      // Leaf start - SparklyPaper - parallel world ticking
      private void processAsyncReadRequests() {
          // Clear queue if buffering gets disabled to prevent memory leaks

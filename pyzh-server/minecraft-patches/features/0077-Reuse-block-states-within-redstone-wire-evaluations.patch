@@ -30,28 +30,13 @@ every required chunk loaded and each required chunk absent in turn, with
 simulated load-callback writes.
 
 diff --git a/net/minecraft/world/level/block/RedstoneWireBlock.java b/net/minecraft/world/level/block/RedstoneWireBlock.java
-index 2db2dbae182f94b884e6aa39b5cadc48a2347624..f8e7dba99a805567daf030f6d7d315d5413d4094 100644
+index 44ba750a4eaa962cd940919d6b88f9115cb069d0..6ab80a3931c56e47224e02632af9fade02815d12 100644
 --- a/net/minecraft/world/level/block/RedstoneWireBlock.java
 +++ b/net/minecraft/world/level/block/RedstoneWireBlock.java
-@@ -382,6 +382,62 @@ public class RedstoneWireBlock extends Block {
-         return this.shouldSignalTL.get();
+@@ -376,6 +376,47 @@ public class RedstoneWireBlock extends Block {
      }
+     // Pyzh end - Restore signal suppression after nested queries and failures
  
-+    private boolean setShouldSignal(final boolean signal) {
-+        final boolean previous;
-+        if (!org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking.enabled) {
-+            previous = this.shouldSignal;
-+            this.shouldSignal = signal;
-+        } else if (Thread.currentThread() instanceof ca.spottedleaf.moonrise.common.util.TickThread.ServerLevelTickThread tickThread) {
-+            previous = tickThread.redstoneWireShouldSignal;
-+            tickThread.redstoneWireShouldSignal = signal;
-+        } else {
-+            previous = this.shouldSignalTL.get();
-+            this.shouldSignalTL.set(signal);
-+        }
-+        return previous;
-+    }
-+
 +    // All chunks in the scan must already be FULL. Keep this scan in sync with SignalGetter.getBestNeighborSignal/getSignal.
 +    public int getBlockAndWireSignal(
 +        final Level level, final BlockPos pos, final RedstoneWireEvaluator evaluator, final boolean skipWireAtMax

@@ -6,10 +6,10 @@ Subject: [PATCH] Remove unsafe chunk holder mirror
 Use Moonrise's canonical concurrent holder table because asynchronous ticket propagation may create holders from non-owner threads.
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
-index 4c028e589a7c2034d18936e6fe24ef4ac65c2434..25a00732e37cc35095b48b15fa90cd2584c8e6e0 100644
+index bcc9d940586c80602c61dfa421073df55547f594..e93d779a0c6ff627ba5b39ffaccb23a2c78901db 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManager.java
-@@ -81,7 +81,6 @@ public final class ChunkHolderManager {
+@@ -82,7 +82,6 @@ public final class ChunkHolderManager {
      final ChunkUnloadQueue unloadQueue;
  
      private final ConcurrentChainedLong2ReferenceHashTable<NewChunkHolder> chunkHolders = ConcurrentChainedLong2ReferenceHashTable.createWithCapacity(ConcurrentChainedLong2ReferenceHashTable.defaultCapacity(), 0.25f);
@@ -17,7 +17,7 @@ index 4c028e589a7c2034d18936e6fe24ef4ac65c2434..25a00732e37cc35095b48b15fa90cd25
      private final ServerLevel world;
      private final ChunkTaskScheduler taskScheduler;
      private long currentTick;
-@@ -117,7 +116,6 @@ public final class ChunkHolderManager {
+@@ -118,7 +117,6 @@ public final class ChunkHolderManager {
          this.taskScheduler = taskScheduler;
          this.ticketLockArea = new ReentrantAreaLock(taskScheduler.getChunkSystemLockShift());
          this.unloadQueue = new ChunkUnloadQueue(((ChunkSystemServerLevel)world).moonrise$getRegionChunkShift());
@@ -25,7 +25,7 @@ index 4c028e589a7c2034d18936e6fe24ef4ac65c2434..25a00732e37cc35095b48b15fa90cd25
      }
  
      public boolean processTicketUpdates(final int chunkX, final int chunkZ) {
-@@ -385,7 +383,6 @@ public final class ChunkHolderManager {
+@@ -386,7 +384,6 @@ public final class ChunkHolderManager {
                  if (current == null) {
                      // must create
                      current = ChunkHolderManager.this.createChunkHolder(key);
@@ -33,7 +33,7 @@ index 4c028e589a7c2034d18936e6fe24ef4ac65c2434..25a00732e37cc35095b48b15fa90cd25
                      ChunkHolderManager.this.chunkHolders.put(key, current);
                      current.updateTicketLevel(newLevel);
                  } else {
-@@ -929,24 +926,11 @@ public final class ChunkHolderManager {
+@@ -930,24 +927,11 @@ public final class ChunkHolderManager {
      }
  
      public NewChunkHolder getChunkHolder(final int chunkX, final int chunkZ) {
@@ -60,7 +60,7 @@ index 4c028e589a7c2034d18936e6fe24ef4ac65c2434..25a00732e37cc35095b48b15fa90cd25
      }
  
      public void raisePriority(final int x, final int z, final Priority priority) {
-@@ -1005,7 +989,6 @@ public final class ChunkHolderManager {
+@@ -1006,7 +990,6 @@ public final class ChunkHolderManager {
          }
  
          current = this.createChunkHolder(position);
@@ -68,7 +68,7 @@ index 4c028e589a7c2034d18936e6fe24ef4ac65c2434..25a00732e37cc35095b48b15fa90cd25
          this.chunkHolders.put(position, current);
  
  
-@@ -1202,11 +1185,7 @@ public final class ChunkHolderManager {
+@@ -1203,11 +1186,7 @@ public final class ChunkHolderManager {
          this.autoSaveQueue.remove(holder);
          ((ChunkSystemServerChunkCache)this.world.getChunkSource()).moonrise$chunkHolderUnload(holder);
          PlatformHooks.get().onChunkHolderDelete(this.world, holder.vanillaChunkHolder);
@@ -82,18 +82,18 @@ index 4c028e589a7c2034d18936e6fe24ef4ac65c2434..25a00732e37cc35095b48b15fa90cd25
  
      // note: never call while inside the chunk system, this will absolutely break everything
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index f243127ff254816f3496320d5ca5fbff5829da19..9a803bcc32727ad712ad2d8325daec72fb3eebaf 100644
+index d5d82a4b987820a6b6499c24b8b8f0f0dfb84bf9..864bacc34546cc78e071562e11fe54d0dfb85627 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1939,7 +1939,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1961,7 +1961,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
                      try {
                          future = level.tickExecutor.submit(() -> {
                              level.getChunkSource().fullChunksNonSync.setThread(); // Leaf - thread unsafe chunk map
 -                            level.moonrise$getChunkTaskScheduler().chunkHolderManager.chunkHoldersNoSync.setThread(); // Leaf - thread unsafe chunk map
                              ca.spottedleaf.moonrise.common.util.TickThread.ServerLevelTickThread currentThread = (ca.spottedleaf.moonrise.common.util.TickThread.ServerLevelTickThread) Thread.currentThread();
                              currentThread.currentTickingServerLevel = level;
-                             try {
-@@ -1993,7 +1992,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+                             currentThread.skipHopperEvents = skipHopperEvents;
+@@ -2016,7 +2015,6 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
                      }
                  }
                  task.level().getChunkSource().fullChunksNonSync.setThread(); // Leaf - thread unsafe chunk map

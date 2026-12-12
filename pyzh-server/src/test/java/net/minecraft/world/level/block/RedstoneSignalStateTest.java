@@ -32,11 +32,11 @@ class RedstoneSignalStateTest {
             final FutureTask<Void> task = new FutureTask<>(() -> {
                 checkNestedQueries();
                 final TickThread.ServerLevelTickThread thread = (TickThread.ServerLevelTickThread) Thread.currentThread();
-                assertTrue(thread.redstoneWireShouldSignal);
-                thread.redstoneWireShouldSignal = false;
+                assertTrue(thread.redstoneShouldSignal);
+                thread.redstoneShouldSignal = false;
                 final Level level = Mockito.mock(Level.class);
-                ((RedStoneWireBlock) Blocks.REDSTONE_WIRE).getBlockSignal(level, BlockPos.ZERO);
-                assertFalse(thread.redstoneWireShouldSignal);
+                ((RedstoneWireBlock) Blocks.REDSTONE_WIRE).getBlockSignal(level, BlockPos.ZERO);
+                assertFalse(thread.redstoneShouldSignal);
                 return null;
             });
             new TickThread.ServerLevelTickThread(task, "redstone-signal-test").start();
@@ -45,8 +45,8 @@ class RedstoneSignalStateTest {
     }
 
     private static void checkNestedQueries() {
-        final RedStoneWireBlock wire = (RedStoneWireBlock) Blocks.REDSTONE_WIRE;
-        final BlockState state = wire.defaultBlockState().setValue(RedStoneWireBlock.POWER, 15);
+        final RedstoneWireBlock wire = (RedstoneWireBlock) Blocks.REDSTONE_WIRE;
+        final BlockState state = wire.defaultBlockState().setValue(RedstoneWireBlock.POWER, 15);
         final Level outer = Mockito.mock(Level.class);
         final Level inner = Mockito.mock(Level.class);
         final Level failing = Mockito.mock(Level.class);
@@ -74,7 +74,7 @@ class RedstoneSignalStateTest {
         assertReaders(wire, state, outer, true);
     }
 
-    private static void assertReaders(final RedStoneWireBlock wire, final BlockState state, final Level level, final boolean enabled) {
+    private static void assertReaders(final RedstoneWireBlock wire, final BlockState state, final Level level, final boolean enabled) {
         assertEquals(enabled, wire.isSignalSource(state));
         assertEquals(enabled ? 15 : 0, wire.getSignal(state, level, BlockPos.ZERO, Direction.UP));
         assertEquals(enabled ? 15 : 0, wire.getDirectSignal(state, level, BlockPos.ZERO, Direction.UP));

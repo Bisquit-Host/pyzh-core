@@ -27,10 +27,10 @@ Villager allocation falls from 638.146 to 600.151 KB/tick, -5.95% +/-1.30
 points; its -2.05% timing change is inside the +/-2.30-point bound.
 
 diff --git a/net/minecraft/world/level/pathfinder/AmphibiousNodeEvaluator.java b/net/minecraft/world/level/pathfinder/AmphibiousNodeEvaluator.java
-index 745cc35d9591003908a0c571ffecbe2506adbd82..4d0665d646554f610b642d758f40975448b6010a 100644
+index 5b446b4208b080b729fca7be08be6f3803ec69c3..8f400fe582fe14eec62ad23a1dabf0b2a1f9930d 100644
 --- a/net/minecraft/world/level/pathfinder/AmphibiousNodeEvaluator.java
 +++ b/net/minecraft/world/level/pathfinder/AmphibiousNodeEvaluator.java
-@@ -61,7 +61,7 @@ public class AmphibiousNodeEvaluator extends WalkNodeEvaluator {
+@@ -77,7 +77,7 @@ public class AmphibiousNodeEvaluator extends WalkNodeEvaluator {
              jumpSize = 0;
          }
  
@@ -39,7 +39,7 @@ index 745cc35d9591003908a0c571ffecbe2506adbd82..4d0665d646554f610b642d758f409754
          Node upNode = this.findAcceptedNode(pos.x, pos.y + 1, pos.z, Math.max(0, jumpSize - 1), posHeight, Direction.UP, blockPathTypeCurrent);
          Node downNode = this.findAcceptedNode(pos.x, pos.y - 1, pos.z, jumpSize, posHeight, Direction.DOWN, blockPathTypeCurrent);
          if (this.isVerticalNeighborValid(upNode, pos)) {
-@@ -95,11 +95,8 @@ public class AmphibiousNodeEvaluator extends WalkNodeEvaluator {
+@@ -111,11 +111,8 @@ public class AmphibiousNodeEvaluator extends WalkNodeEvaluator {
      public PathType getPathType(final PathfindingContext context, final int x, final int y, final int z) {
          PathType blockPathType = context.getPathTypeFromState(x, y, z);
          if (blockPathType == PathType.WATER) {
@@ -53,7 +53,7 @@ index 745cc35d9591003908a0c571ffecbe2506adbd82..4d0665d646554f610b642d758f409754
                      return PathType.WATER_BORDER;
                  }
 diff --git a/net/minecraft/world/level/pathfinder/FlyNodeEvaluator.java b/net/minecraft/world/level/pathfinder/FlyNodeEvaluator.java
-index 95985269148e290fed45dd55f5472db9ca8a000b..7d4ba4f59237c81639c338637823a06810fbe9ed 100644
+index 99c96c349c7ef088f27b48abe70d812785cff49a..f3b2a12c22d720696bee743dd6b33c63f99b0abf 100644
 --- a/net/minecraft/world/level/pathfinder/FlyNodeEvaluator.java
 +++ b/net/minecraft/world/level/pathfinder/FlyNodeEvaluator.java
 @@ -1,7 +1,5 @@
@@ -82,7 +82,7 @@ index 95985269148e290fed45dd55f5472db9ca8a000b..7d4ba4f59237c81639c338637823a068
  
      @Override
      public void done() {
-         this.mob.onPathfindingDone();
+         if (!this.leaf$malusSnapshotted) this.mob.onPathfindingDone(); // Kaiiju - petal - async path processing
 -        this.pathTypeByPosCache.clear();
          super.done();
      }
@@ -117,7 +117,7 @@ index 95985269148e290fed45dd55f5472db9ca8a000b..7d4ba4f59237c81639c338637823a068
                  }
              } else {
 diff --git a/net/minecraft/world/level/pathfinder/NodeEvaluator.java b/net/minecraft/world/level/pathfinder/NodeEvaluator.java
-index 12db6ea0d9ac6fbf764ad7bf3120d7c35c4b3a86..6e2a9b53ada2c7d459f7027f779b2b6bd7d0d1fd 100644
+index 906bc7d8598dd4b12035001a9cca45e6594ddbb2..cf57162c63a026b88d312c0da888b4f9c20a9d5f 100644
 --- a/net/minecraft/world/level/pathfinder/NodeEvaluator.java
 +++ b/net/minecraft/world/level/pathfinder/NodeEvaluator.java
 @@ -1,7 +1,5 @@
@@ -168,10 +168,10 @@ index 12db6ea0d9ac6fbf764ad7bf3120d7c35c4b3a86..6e2a9b53ada2c7d459f7027f779b2b6b
 -    public void clearNodes() {
 -        this.nodes.clear();
 -    }
-     // Kaiiju end - petal - async path processing
  
-     protected Node getNode(final BlockPos pos) {
-@@ -53,7 +56,7 @@ public abstract class NodeEvaluator {
+     // Called on the main thread after prepare() for evaluators that will be computed asynchronously
+     public void leaf$prepareAsync() {
+@@ -57,7 +60,7 @@ public abstract class NodeEvaluator {
      }
  
      protected Node getNode(final int x, final int y, final int z) {
@@ -181,10 +181,10 @@ index 12db6ea0d9ac6fbf764ad7bf3120d7c35c4b3a86..6e2a9b53ada2c7d459f7027f779b2b6b
  
      public abstract Node getStart();
 diff --git a/net/minecraft/world/level/pathfinder/PathFinder.java b/net/minecraft/world/level/pathfinder/PathFinder.java
-index edaca7b3bddc94c3ca1ffdcdd1c0eb9405d573d9..c40d0a64ccac9e67c9252339586cb10a1599cdad 100644
+index cf9880230ee4c027fa78b5c9a91975450682ad42..588bea1c3a66662be5404ec794337b76af153237 100644
 --- a/net/minecraft/world/level/pathfinder/PathFinder.java
 +++ b/net/minecraft/world/level/pathfinder/PathFinder.java
-@@ -100,7 +100,6 @@ public class PathFinder {
+@@ -101,7 +101,6 @@ public class PathFinder {
                  return new net.minecraft.world.level.pathfinder.Path(List.of(), entity.blockPosition(), false);
              } finally {
                  nodeEvaluator.done();
@@ -192,7 +192,7 @@ index edaca7b3bddc94c3ca1ffdcdd1c0eb9405d573d9..c40d0a64ccac9e67c9252339586cb10a
                  org.dreeam.leaf.async.path.NodeEvaluatorCache.returnNodeEvaluator(nodeEvaluator);
              }
          });
-@@ -225,14 +224,12 @@ public class PathFinder {
+@@ -226,14 +225,12 @@ public class PathFinder {
  
      private Path reconstructPath(final Node closest, final BlockPos target, final boolean reached) {
          List<Node> nodes = Lists.newArrayList();
@@ -448,7 +448,7 @@ index a4fa389670f3f4ac6df5d2d95aa148843fb7630d..c893b101e395b68d1d14baba282636b5
  
      @Override
 diff --git a/net/minecraft/world/level/pathfinder/WalkNodeEvaluator.java b/net/minecraft/world/level/pathfinder/WalkNodeEvaluator.java
-index 0a170e3e1b49edc66f4c8114b5a5fac04754eafb..35b723ae47f6c421b63f66ec98166242bd5acc2d 100644
+index 84cc7ce76efe49579e708a68d369874bbf05ee76..e41321107783b3627d1c9c0734cdde91bad93d16 100644
 --- a/net/minecraft/world/level/pathfinder/WalkNodeEvaluator.java
 +++ b/net/minecraft/world/level/pathfinder/WalkNodeEvaluator.java
 @@ -1,7 +1,5 @@
@@ -459,15 +459,19 @@ index 0a170e3e1b49edc66f4c8114b5a5fac04754eafb..35b723ae47f6c421b63f66ec98166242
  import it.unimi.dsi.fastutil.objects.Object2BooleanMap;
  import it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap;
  import java.util.EnumSet;
-@@ -30,22 +28,29 @@ import org.jspecify.annotations.Nullable;
+@@ -30,7 +28,6 @@ import org.jspecify.annotations.Nullable;
  public class WalkNodeEvaluator extends NodeEvaluator {
      public static final double SPACE_BETWEEN_WALL_POSTS = 0.5;
      private static final double DEFAULT_MOB_JUMP_HEIGHT = 1.125;
 -    private final Long2ObjectMap<PathType> pathTypesByPosCacheByMob = new Long2ObjectOpenHashMap<>();
      private final Object2BooleanMap<AABB> collisionCache = new Object2BooleanOpenHashMap<>();
      private final Node[] reusableNeighbors = new Node[Direction.Plane.HORIZONTAL.length()];
+     // Kaiiju start - petal - async path processing - snapshot on main thread
+@@ -38,19 +35,27 @@ public class WalkNodeEvaluator extends NodeEvaluator {
+     private final float[] leaf$malusSnapshot = new float[PATH_TYPES.length];
+     protected boolean leaf$malusSnapshotted;
+     // Kaiiju end - petal - async path processing - snapshot on main thread
 +    private final BlockPos.MutableBlockPos floorPos = new BlockPos.MutableBlockPos();
-     private int maxFallDistance; // Kaiiju - petal - async path processing - snapshot on main thread
 +    private boolean cacheFloorLevels;
  
      @Override
@@ -486,12 +490,13 @@ index 0a170e3e1b49edc66f4c8114b5a5fac04754eafb..35b723ae47f6c421b63f66ec98166242
  
      @Override
      public void done() {
-         this.mob.onPathfindingDone();
+         if (!this.leaf$malusSnapshotted) this.mob.onPathfindingDone(); // Kaiiju - petal - async path processing
+         this.leaf$malusSnapshotted = false; // Kaiiju - petal - async path processing
 -        this.pathTypesByPosCacheByMob.clear();
          this.collisionCache.clear();
          super.done();
      }
-@@ -125,7 +130,7 @@ public class WalkNodeEvaluator extends NodeEvaluator {
+@@ -150,7 +155,7 @@ public class WalkNodeEvaluator extends NodeEvaluator {
              jumpSize = Mth.floor(Math.max(1.0F, this.mob.maxUpStep()));
          }
  
@@ -500,7 +505,7 @@ index 0a170e3e1b49edc66f4c8114b5a5fac04754eafb..35b723ae47f6c421b63f66ec98166242
  
          for (Direction direction : Direction.Plane.HORIZONTAL.faces) { // Pluto - Expose Direction$Plane's faces
              Node node = this.findAcceptedNode(
-@@ -205,11 +210,44 @@ public class WalkNodeEvaluator extends NodeEvaluator {
+@@ -230,11 +235,44 @@ public class WalkNodeEvaluator extends NodeEvaluator {
          return true;
      }
  
@@ -549,7 +554,7 @@ index 0a170e3e1b49edc66f4c8114b5a5fac04754eafb..35b723ae47f6c421b63f66ec98166242
      }
  
      public static double getFloorLevel(final BlockGetter level, final BlockPos pos) {
-@@ -232,16 +270,24 @@ public class WalkNodeEvaluator extends NodeEvaluator {
+@@ -257,16 +295,24 @@ public class WalkNodeEvaluator extends NodeEvaluator {
          final PathType blockPathTypeCurrent
      ) {
          Node best = null;
@@ -564,12 +569,13 @@ index 0a170e3e1b49edc66f4c8114b5a5fac04754eafb..35b723ae47f6c421b63f66ec98166242
          }
  
 -        PathType pathType = this.getCachedPathType(x, y, z);
+-        float pathCost = this.getPathfindingMalus(this.mob, pathType); // Kaiiju - petal - async path processing
 +        PathType pathType = scratch.types[cell];
 +        if (pathType == null) {
 +            pathType = scratch.types[cell] = this.getPathTypeOfMob(this.currentContext, x, y, z, this.mob);
 +        }
 +
-         float pathCost = this.mob.getPathfindingMalus(pathType);
++        float pathCost = this.getPathfindingMalus(this.mob, pathType);
          if (pathCost >= 0.0F) {
 -            best = this.getNodeAndUpdateCostToMax(x, y, z, pathType, pathCost);
 +            best = scratch.node(cell, x, y, z);
@@ -578,7 +584,7 @@ index 0a170e3e1b49edc66f4c8114b5a5fac04754eafb..35b723ae47f6c421b63f66ec98166242
          }
  
          if (doesBlockHavePartialCollision(blockPathTypeCurrent) && best != null && best.costMalus >= 0.0F && !this.canReachWithoutCollision(best)) {
-@@ -255,7 +301,7 @@ public class WalkNodeEvaluator extends NodeEvaluator {
+@@ -280,7 +326,7 @@ public class WalkNodeEvaluator extends NodeEvaluator {
                  && (this.mob.level().purpurConfig.mobsIgnoreRails || pathType != PathType.UNPASSABLE_RAIL) // Purpur - Config to allow mobs to pathfind over rails
                  && pathType != PathType.TRAPDOOR
                  && pathType != PathType.POWDER_SNOW) {
@@ -587,7 +593,7 @@ index 0a170e3e1b49edc66f4c8114b5a5fac04754eafb..35b723ae47f6c421b63f66ec98166242
              } else if (!this.isAmphibious() && pathType == PathType.WATER && !this.canFloat()) {
                  best = this.tryFindFirstNonWaterBelow(x, y, z, best);
              } else if (pathType == PathType.OPEN) {
-@@ -303,8 +349,7 @@ public class WalkNodeEvaluator extends NodeEvaluator {
+@@ -328,8 +374,7 @@ public class WalkNodeEvaluator extends NodeEvaluator {
          final int jumpSize,
          final double nodeHeight,
          final Direction travelDirection,
@@ -597,7 +603,7 @@ index 0a170e3e1b49edc66f4c8114b5a5fac04754eafb..35b723ae47f6c421b63f66ec98166242
      ) {
          Node nodeAbove = this.findAcceptedNode(x, y + 1, z, jumpSize - 1, nodeHeight, travelDirection, blockPathTypeCurrent);
          if (nodeAbove == null) {
-@@ -324,10 +369,10 @@ public class WalkNodeEvaluator extends NodeEvaluator {
+@@ -349,10 +394,10 @@ public class WalkNodeEvaluator extends NodeEvaluator {
          double halfWidth = this.mob.getBbWidth() / 2.0;
          AABB grow = new AABB(
              centerX - halfWidth,
@@ -610,7 +616,7 @@ index 0a170e3e1b49edc66f4c8114b5a5fac04754eafb..35b723ae47f6c421b63f66ec98166242
              centerZ + halfWidth
          );
          return this.hasCollisions(grow) ? null : nodeAbove;
-@@ -374,7 +419,14 @@ public class WalkNodeEvaluator extends NodeEvaluator {
+@@ -399,7 +444,14 @@ public class WalkNodeEvaluator extends NodeEvaluator {
      }
  
      protected PathType getCachedPathType(final int x, final int y, final int z) {
@@ -626,7 +632,7 @@ index 0a170e3e1b49edc66f4c8114b5a5fac04754eafb..35b723ae47f6c421b63f66ec98166242
      }
  
      @Override
-@@ -456,17 +508,18 @@ public class WalkNodeEvaluator extends NodeEvaluator {
+@@ -483,17 +535,18 @@ public class WalkNodeEvaluator extends NodeEvaluator {
  
      @Override
      public PathType getPathType(final PathfindingContext context, final int x, final int y, final int z) {

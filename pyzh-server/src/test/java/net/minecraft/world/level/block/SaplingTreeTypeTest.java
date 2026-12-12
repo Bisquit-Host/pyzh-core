@@ -1,9 +1,10 @@
 package net.minecraft.world.level.block;
 
-import java.util.concurrent.CompletableFuture;
+import ca.spottedleaf.moonrise.common.util.TickThread;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import org.bukkit.TreeType;
 import org.bukkit.support.environment.LeafTest;
-import org.dreeam.leaf.config.modules.async.SparklyPaperParallelWorldTicking;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -12,36 +13,22 @@ import static org.junit.jupiter.api.Assertions.*;
 class SaplingTreeTypeTest {
     @Test
     void parallelWorldWithNoTreeTypeDoesNotBorrowAnotherWorldsValue() throws Exception {
-        final boolean previous = SparklyPaperParallelWorldTicking.enabled;
         final TreeType global = SaplingBlock.treeType;
-        final TreeType local = SaplingBlock.treeTypeRT.get();
         try {
-            SparklyPaperParallelWorldTicking.enabled = true;
             SaplingBlock.setTreeTypeRT(TreeType.BIRCH);
-            final CompletableFuture<TreeType> observed = new CompletableFuture<>();
-            final Thread otherWorld = Thread.ofPlatform().start(() -> {
-                try {
-                    assertNull(SaplingBlock.getTreeTypeRT());
-                    SaplingBlock.setTreeTypeRT(TreeType.JUNGLE);
-                    assertEquals(TreeType.JUNGLE, SaplingBlock.getTreeTypeRT());
-                    SaplingBlock.setTreeTypeRT(null);
-                    observed.complete(SaplingBlock.getTreeTypeRT());
-                } catch (Throwable failure) {
-                    observed.completeExceptionally(failure);
-                } finally {
-                    SaplingBlock.treeTypeRT.remove();
-                }
+            final FutureTask<Void> task = new FutureTask<>(() -> {
+                assertNull(SaplingBlock.getTreeTypeRT());
+                SaplingBlock.setTreeTypeRT(TreeType.JUNGLE);
+                assertEquals(TreeType.JUNGLE, SaplingBlock.getTreeTypeRT());
+                SaplingBlock.setTreeTypeRT(null);
+                assertNull(SaplingBlock.getTreeTypeRT());
+                return null;
             });
-            otherWorld.join();
-            assertNull(observed.join());
+            new TickThread.ServerLevelTickThread(task, "sapling-tree-type-test").start();
+            task.get(10, TimeUnit.SECONDS);
             assertEquals(TreeType.BIRCH, SaplingBlock.getTreeTypeRT());
-            SparklyPaperParallelWorldTicking.enabled = false;
-            SaplingBlock.treeType = TreeType.REDWOOD;
-            assertEquals(TreeType.REDWOOD, SaplingBlock.getTreeTypeRT());
         } finally {
-            SparklyPaperParallelWorldTicking.enabled = previous;
             SaplingBlock.treeType = global;
-            SaplingBlock.treeTypeRT.set(local);
         }
     }
 }

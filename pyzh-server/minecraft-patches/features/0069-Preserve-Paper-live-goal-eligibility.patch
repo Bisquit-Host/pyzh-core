@@ -9,7 +9,7 @@ skip empty flag lookups with an exact mask of locked keys. Restore skeleton
 trap removal and remove the obsolete doTrap workaround.
 
 diff --git a/net/minecraft/world/entity/ai/goal/GoalSelector.java b/net/minecraft/world/entity/ai/goal/GoalSelector.java
-index 7bb75f4ff6307190952eb97743497421db9f9d4b..82d1eaa843f4dcd646d482ca5e42897834e0f762 100644
+index 763bdf5f736f433279ace2afe8f8d4435e48ab42..82d1eaa843f4dcd646d482ca5e42897834e0f762 100644
 --- a/net/minecraft/world/entity/ai/goal/GoalSelector.java
 +++ b/net/minecraft/world/entity/ai/goal/GoalSelector.java
 @@ -1,9 +1,7 @@
@@ -92,7 +92,7 @@ index 7bb75f4ff6307190952eb97743497421db9f9d4b..82d1eaa843f4dcd646d482ca5e428978
                  return false;
              }
          }
-@@ -94,101 +105,117 @@ public class GoalSelector {
+@@ -94,100 +105,117 @@ public class GoalSelector {
      }
  
      public void tick() {
@@ -190,8 +190,7 @@ index 7bb75f4ff6307190952eb97743497421db9f9d4b..82d1eaa843f4dcd646d482ca5e428978
 -                && ((f & 1L) != 0L && p >= lockedPriorities[0]
 -                || (f & 2L) != 0L && p >= lockedPriorities[1]
 -                || (f & 4L) != 0L && p >= lockedPriorities[2]
--                || (f & 8L) != 0L && p >= lockedPriorities[3]
--                || (f & 16L) != 0L && p >= lockedPriorities[4])) {
+-                || (f & 8L) != 0L && p >= lockedPriorities[3])) {
 -                continue;
 -            } else if (!goal.canUse()) {
 -                continue;
